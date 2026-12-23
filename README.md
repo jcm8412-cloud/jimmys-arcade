@@ -24,7 +24,7 @@ A collection of chalkboard games for kids that plays like an app on phones and t
 - **Critter Crossing:** hop across roads, rivers and train tracks, in endless mode or 15 rescue missions, with four critters to pick from.
 - **Galaxy Defenders:** a space shooter with alien waves, bosses and an upgrade card after every wave, for 1 player or 2 as a team.
 - **Toy Tower** (in progress): a climbing platformer. Climb Bandit the raccoon's hideouts, dodge the toys he rolls down, and catch him to get your toys back. The Garage, The Toy Store and The Backyard are playable, with four power-ups.
-- **Chalk Chomp:** a maze chase. Gobble every dot in two mazes while up to four Dust Bunnies chase you, with big dots, snacks, bubble gum and a magnet.
+- **Chalk Chomp:** a maze chase. Gobble every dot in eight mazes while up to four Dust Bunnies chase you, with big dots, snacks, bubble gum and a magnet.
 - **Shared by every game:**
   - player profiles with chalk avatars
   - settings (sound, vibration, read-aloud, reset stats)
@@ -146,6 +146,7 @@ Everything is saved in the browser's `localStorage` under keys starting with `ji
 - `toy-tower:prefs`: each player's last difficulty
 - `toy-tower:tune`: movement numbers changed in the tune panel (only used with `?tune`)
 - `chalk-chomp:prefs`: arrow pad on or off for each level
+- `chalk-chomp:progress`: how many mazes each player has unlocked
 
 The first time the arcade opens on a device that had the old stand-alone Hangman, it moves that app's `hm.*` data over:
 
@@ -488,7 +489,10 @@ Bandit the raccoon (a prankster, never mean) swiped the kids' toys and hauled th
 A maze chase: steer Chomper to gobble every dot while the Dust Bunnies are after it. Built on the shared action kit.
 
 - **Controls:** swipe anywhere to turn; a swipe just before a corner is remembered and used there, and one just after it still counts. An arrow pad can be switched on per level (on for Easy). Arrow keys or WASD also work, and space pauses.
-- **Mazes:** The Playroom, then The Backyard (more turns, and a tunnel that wraps around the sides). Clearing both is a win. Players can stop there and save the score, or keep looping the mazes, with bunnies 6% faster each time around, until their lives run out.
+- **Mazes:** eight, in this order: The Playroom, The Backyard, The Kitchen, The Beach, The Treehouse, The Candy Shop, The Spooky Attic and Outer Space. Most have side tunnels that wrap around.
+  - Clearing a maze unlocks the next one for that player, and a game can start in any unlocked maze (the picker is above the levels). The daily twist always starts in the first.
+  - Every second maze cleared gives back one lost life.
+  - Clearing the last maze is a win. Players can stop there and save the score, or keep looping, with bunnies 6% faster each time around, until their lives run out.
 - **Dots:** small 10, big 50. A big dot turns the bunnies pale, and gobbling them scores 200, 400, 800, then 1,600. The ring around Chomper shows the time left, and the bunnies blink near the end.
 - **Dust Bunnies:** Fluff follows you, Dozy wanders, Dash heads for where you're going, and Blush chases from afar but gets shy up close. They leave the den one at a time, and now and then take a short break from chasing.
 - **Snacks** appear near the middle for 9 seconds: cookie 100, ice cream 300, pizza slice 500.

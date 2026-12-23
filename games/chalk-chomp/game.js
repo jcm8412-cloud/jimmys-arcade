@@ -1,6 +1,7 @@
 /* Chalk Chomp: a maze chase. Chomper gobbles every dot while the Dust Bunnies are after it.
    Built on the shared action kit (Arcade.Action); the mazes are data in mazes.js.
-   Saved data: high scores via Arcade.Action.scores; chalk-chomp:prefs {pad: {level: bool}}. */
+   Saved data: high scores via Arcade.Action.scores; chalk-chomp:prefs {pad: {level: bool}};
+   chalk-chomp:progress {playerId: mazes unlocked}. */
 (function () {
   const A = window.Arcade, Act = A.Action;
   const $ = id => document.getElementById(id);
@@ -42,6 +43,18 @@
   prefs.pad = Object.assign({ easy: true, medium: false, hard: false, impossible: false }, prefs.pad);
   const savePrefs = () => A.store.set("chalk-chomp:prefs", prefs);
 
+  /* ---------- Mazes unlocked ----------
+     Clearing a maze unlocks the next, on any level. Guests keep theirs until the arcade is closed. */
+  let guestReached = 1, startAt = 0;
+  const reached = p => Math.min(window.CHOMP.MAZES.length, (p && p.id ? A.store.get("chalk-chomp:progress", {})[p.id] : guestReached) || 1);
+  function unlock(p, count) {
+    if (count <= reached(p) || count > window.CHOMP.MAZES.length) return;
+    if (!p || !p.id) { guestReached = count; return; }
+    const all = A.store.get("chalk-chomp:progress", {});
+    all[p.id] = count;
+    A.store.set("chalk-chomp:progress", all);
+  }
+
   /* ---------- Menu screens ---------- */
   const home = `<button class="icon-btn" data-home aria-label="Home"></button>`;
   const back = `<button class="back-link" data-cm-back>‹ Chalk Chomp</button>`;
@@ -62,6 +75,12 @@
   <section class="screen cm" id="cm-levels" hidden>
     <header class="topbar"><div class="tb-left">${home}${back}</div><h2>Pick a level</h2><div class="tb-right"></div></header>
     <div class="playing-as" id="cm-playing-as"></div>
+    <div class="maze-pick">
+      <button type="button" class="step" id="cm-maze-prev" aria-label="Earlier maze">◀</button>
+      <canvas id="cm-maze-pic" aria-hidden="true"></canvas>
+      <div class="which" aria-live="polite"><small>Start in</small><b id="cm-maze-name"></b><small id="cm-maze-note"></small></div>
+      <button type="button" class="step" id="cm-maze-next" aria-label="Later maze">▶</button>
+    </div>
     <div class="levels" id="cm-level-list"></div>
   </section>
 
@@ -110,12 +129,32 @@
   }));
   $("cm-btn-top").addEventListener("click", () => showTop("easy"));
 
+  function paintMazePick() {
+    const mazes = window.CHOMP.MAZES, n = reached(A.session.player), def = mazes[startAt];
+    $("cm-maze-name").textContent = def.name;
+    $("cm-maze-note").textContent = n < mazes.length ? `${n} of ${mazes.length} unlocked` : `Maze ${startAt + 1} of ${mazes.length}`;
+    $("cm-maze-prev").disabled = startAt === 0;
+    $("cm-maze-next").disabled = startAt >= n - 1;
+    const c = $("cm-maze-pic"), dpr = Math.min(window.devicePixelRatio || 1, 3), cs = 4, m = parseMaze(def);
+    c.width = m.w * cs * dpr; c.height = m.h * cs * dpr;
+    c.style.width = m.w * cs + "px";
+    const ctx = c.getContext("2d");
+    ctx.scale(dpr, dpr);
+    drawWalls(ctx, m, cs);
+  }
+  for (const [id, by] of [["cm-maze-prev", -1], ["cm-maze-next", 1]]) $(id).addEventListener("click", () => {
+    startAt = Math.max(0, Math.min(reached(A.session.player) - 1, startAt + by));
+    paintMazePick();
+  });
+
   function showLevels() {
     const p = A.session.player;
     $("cm-playing-as").innerHTML = `${A.avatarSvg(p)}<span>Playing: <b>${esc(p.name)}</b></span>
       <button class="btn ghost" id="cm-switch">Switch</button>`;
     $("cm-switch").addEventListener("click", () =>
       A.whoIsPlaying({ force: true, onDone: showLevels, onBack: showLevels, backLabel: "Levels" }));
+    startAt = Math.min(startAt, reached(p) - 1);
+    paintMazePick();
     const box = $("cm-level-list");
     box.innerHTML = "";
     for (const [id, lv] of Object.entries(LEVELS)) {
@@ -125,7 +164,7 @@
       card.innerHTML = `<button class="level" type="button"><b>${lv.name}</b><small>${lv.desc}</small>
           <span class="best">${p.id ? `Best<br><span>${best}</span>` : ""}</span></button>
         <button class="pad-chip" type="button" aria-pressed="${prefs.pad[id]}">Arrow pad: ${prefs.pad[id] ? "on" : "off"}</button>`;
-      card.querySelector(".level").addEventListener("click", () => startGame({ mode: "solo", level: id, player: p }));
+      card.querySelector(".level").addEventListener("click", () => startGame({ mode: "solo", level: id, player: p, from: startAt }));
       card.querySelector(".pad-chip").addEventListener("click", e => {
         prefs.pad[id] = !prefs.pad[id];
         savePrefs();
@@ -183,12 +222,12 @@
   const dustFx = Act.dust(60);
   const popups = [], flying = [], confetti = [];
 
-  function startGame({ mode, level, player, twist }) {
-    lastStart = () => startGame({ mode, level, player, twist });
+  function startGame({ mode, level, player, twist, from }) {
+    lastStart = () => startGame({ mode, level, player, twist, from });
     const cfg = LEVELS[level];
     R = {
       mode, level, cfg, player, twist: twist ? twist.twist : -1, twistName: twist ? twist.name : "",
-      score: 0, lives: cfg.lives, mazeNo: 0, themeId: A.resolveTheme(A.settings.theme)
+      score: 0, lives: cfg.lives, mazeNo: from || 0, cleared: 0, themeId: A.resolveTheme(A.settings.theme)
     };
     A.noteThemeUsed(R.themeId);
     A.setAccent(ACCENT);
@@ -218,7 +257,7 @@
     fitMaze();
     updateHud();
     scr.start(update, render);
-    if (R.mazeNo > 0) scr.message(R.maze.def.name, 1800);
+    scr.message(R.maze.def.name, 2000);
   }
 
   // Everyone back to their starting places (a new maze, or after losing a life). Dots stay eaten.
@@ -542,9 +581,14 @@
     const n = window.CHOMP.MAZES.length;
     R.snack = R.item = R.gum = null;
     R.magnet = 0;
+    R.cleared++;
+    unlock(R.player, R.mazeNo + 2);
+    // Every second maze gives back a lost life.
+    const heal = R.cleared % 2 === 0 && R.lives < R.cfg.lives;
+    if (heal) R.lives++;
     A.sfx.win();
     if (R.mazeNo % n === n - 1) { setPhase("party"); scr.burst("You win!"); }
-    else { setPhase("clear"); scr.message("All gone!", 1500); }
+    else { setPhase("clear"); scr.message(heal ? "All gone! +♥" : "All gone!", 1500); }
   }
   function nextMaze() { R.mazeNo++; startMaze(); }
   function throwConfetti(n) {
@@ -555,12 +599,12 @@
     });
   }
   function showWin() {
-    const loops = (R.mazeNo + 1) / window.CHOMP.MAZES.length;
+    const loops = Math.round((R.mazeNo + 1) / window.CHOMP.MAZES.length);
     scr.showPanel({
       html: `<h2>${loops > 1 ? "You did it again!" : "You win!"}</h2>
-        <p>Every last dot, gobbled up.</p>
+        <p>That was the last maze, and every dot is gobbled up.</p>
         <p class="big-score">${R.score}</p>
-        <p class="note">Keep going for a bigger score. The ${R.twist === SWAP ? "Chompers" : "Dust Bunnies"} get a little faster each time around.</p>`,
+        <p class="note">Keep going from the first maze for a bigger score. The ${R.twist === SWAP ? "Chompers" : "Dust Bunnies"} get a little faster each time around.</p>`,
       buttons: [{ label: "Keep chomping", cls: "big", run: nextMaze }, { label: "Stop here", cls: "ghost", run: () => endRound("Well chomped!") }]
     });
   }
@@ -614,6 +658,7 @@
   }
   function drawWalls(ctx, m, cs) {
     const isWall = (x, y) => x >= 0 && y >= 0 && x < m.w && y < m.h && m.def.rows[y][x] === "#";
+    const at = (x, y) => y * m.w + x;
     // Group touching wall squares, so each block gets its own color.
     const group = new Map(), groups = [];
     for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) {
@@ -630,7 +675,7 @@
       }
       groups.push(cells);
     }
-    const tints = m.def.look === "hedge" ? ["#3d6b45", "#44734a", "#38643f"] : ["#5d6f92", "#8a5f72", "#87764c", "#4f7d78", "#73638f"];
+    const { tints, deco } = m.def;
     ctx.lineCap = ctx.lineJoin = "round";
     // One pass draws a block's shape at a given thickness: thick in chalk, then thinner in the fill color.
     const shape = (cells, width, color) => {
@@ -646,26 +691,33 @@
       ctx.stroke();
       for (const c of cells) if (isWall(c.x + 1, c.y) && isWall(c.x, c.y + 1) && isWall(c.x + 1, c.y + 1)) ctx.fillRect((c.x + 0.5) * cs, (c.y + 0.5) * cs, cs, cs);
     };
-    const thick = cs * 0.72, line = Math.max(1.5, cs * 0.09);
+    const thick = cs * 0.72, line = Math.max(cs < 8 ? 0.7 : 1.5, cs * 0.09);
     groups.forEach((cells, i) => {
       const edge = cells.some(c => c.x === 0 || c.y === 0);
       shape(cells, thick, m.def.line);
-      shape(cells, thick - line * 2, edge ? BOARD : tints[i % tints.length]);
+      shape(cells, thick - line * 2, edge ? m.def.edge || BOARD : tints[i % tints.length]);
     });
-    // Leaves on hedges, a shine on toy blocks.
-    ctx.lineWidth = Math.max(1, cs * 0.06);
-    for (const [g, cells] of groups.entries()) for (const c of cells) {
-      const X = (c.x + 0.5) * cs, Y = (c.y + 0.5) * cs, k = (c.x * 7 + c.y * 13) % 5;
+    // A small doodle here and there on the walls, to suit the place.
+    ctx.lineWidth = Math.max(0.5, cs * 0.06);
+    ctx.strokeStyle = ctx.fillStyle = deco === "leaf" ? "rgba(184,233,134,.45)" : "rgba(242,240,230,.32)";
+    for (const cells of groups) for (const c of cells) {
       if (c.x === 0 || c.y === 0 || c.x === m.w - 1 || c.y === m.h - 1) continue;
-      ctx.strokeStyle = m.def.look === "hedge" ? "rgba(184,233,134,.45)" : "rgba(242,240,230,.3)";
+      const X = (c.x + 0.5) * cs, Y = (c.y + 0.5) * cs, k = (c.x * 7 + c.y * 13) % 5, u = cs * 0.1;
+      if (deco === "shine" ? cells[0] !== c : k > 2) continue;
       ctx.beginPath();
-      if (m.def.look === "hedge") { if (k < 3) ctx.arc(X + (k - 1) * cs * 0.12, Y + cs * 0.05, cs * 0.12, Math.PI, Math.PI * 1.9); }
-      else if (cells[0] === c) { ctx.moveTo(X - cs * 0.12, Y - cs * 0.12); ctx.lineTo(X + cs * 0.3, Y - cs * 0.12); }
-      ctx.stroke();
+      if (deco === "shine") { ctx.moveTo(X - u, Y - u); ctx.lineTo(X + 3 * u, Y - u); }
+      else if (deco === "leaf") ctx.arc(X + (k - 1) * u, Y + u / 2, u * 1.2, Math.PI, Math.PI * 1.9);
+      else if (deco === "crumb") for (const [a, b] of [[-1, -0.6], [1, 0.4], [-0.3, 1]]) { ctx.moveTo(X + (a + 0.35) * u, Y + b * u); ctx.arc(X + a * u, Y + b * u, u * 0.35, 0, Math.PI * 2); }
+      else if (deco === "wave") { ctx.moveTo(X - 2 * u, Y); ctx.quadraticCurveTo(X - u, Y - 1.6 * u, X, Y); ctx.quadraticCurveTo(X + u, Y + 1.6 * u, X + 2 * u, Y); }
+      else if (deco === "plank") { ctx.moveTo(X - 2 * u, Y - u); ctx.lineTo(X + u, Y - u); ctx.moveTo(X - u, Y + u); ctx.lineTo(X + 2 * u, Y + u); }
+      else if (deco === "swirl") { ctx.arc(X, Y, u * 1.7, 0, Math.PI * 1.4); ctx.moveTo(X + u * 0.7, Y); ctx.arc(X, Y, u * 0.7, 0, Math.PI * 1.4); }
+      else if (deco === "web") for (let i = 0; i < 3; i++) { const a = i * Math.PI / 3; ctx.moveTo(X - Math.cos(a) * 2 * u, Y - Math.sin(a) * 2 * u); ctx.lineTo(X + Math.cos(a) * 2 * u, Y + Math.sin(a) * 2 * u); }
+      else if (deco === "star") for (const [a, b] of [[1, 0], [0, 1]]) { ctx.moveTo(X - a * 1.6 * u, Y - b * 1.6 * u); ctx.lineTo(X + a * 1.6 * u, Y + b * 1.6 * u); }
+      if (deco === "crumb") ctx.fill(); else ctx.stroke();
     }
     // The den's door.
     ctx.strokeStyle = "#ffa8d8";
-    ctx.lineWidth = Math.max(2, cs * 0.14);
+    ctx.lineWidth = Math.max(cs < 8 ? 1 : 2, cs * 0.14);
     ctx.setLineDash([cs * 0.16, cs * 0.24]);
     ctx.beginPath(); ctx.moveTo((m.door.x - 0.05) * cs, (m.door.y + 0.5) * cs); ctx.lineTo((m.door.x + 1.05) * cs, (m.door.y + 0.5) * cs); ctx.stroke();
   }
@@ -960,7 +1012,12 @@
       const best = Act.scores.bestAny(ID, playerId);
       return best ? `Best: ${best}` : null;
     },
-    resetStats() { Act.scores.reset(ID); },
-    forgetPlayer(id) { Act.scores.forgetPlayer(ID, id); }
+    resetStats() { Act.scores.reset(ID); A.store.remove("chalk-chomp:progress"); },
+    forgetPlayer(id) {
+      Act.scores.forgetPlayer(ID, id);
+      const all = A.store.get("chalk-chomp:progress", {});
+      delete all[id];
+      A.store.set("chalk-chomp:progress", all);
+    }
   });
 })();
