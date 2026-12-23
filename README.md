@@ -24,6 +24,7 @@ A collection of chalkboard games for kids that plays like an app on phones and t
 - **Critter Crossing:** hop across roads, rivers and train tracks, in endless mode or 15 rescue missions, with four critters to pick from.
 - **Galaxy Defenders:** a space shooter with alien waves, bosses and an upgrade card after every wave, for 1 player or 2 as a team.
 - **Toy Tower** (in progress): a climbing platformer. Climb Bandit the raccoon's hideouts, dodge the toys he rolls down, and catch him to get your toys back. The Garage, The Toy Store and The Backyard are playable, with four power-ups.
+- **Chalk Chomp:** a maze chase. Gobble every dot in two mazes while up to four Dust Bunnies chase you, with big dots, snacks, bubble gum and a magnet.
 - **Shared by every game:**
   - player profiles with chalk avatars
   - settings (sound, vibration, read-aloud, reset stats)
@@ -102,6 +103,7 @@ Game files are cached automatically from `games/index.js`. If you add a file to 
 | `games/critter-crossing/` | Critter Crossing (`missions.js` holds the 15 rescue missions) |
 | `games/galaxy-defenders/` | Galaxy Defenders |
 | `games/toy-tower/` | Toy Tower (`config.js` holds every movement number, `garage.json`, `store.json` and `backyard.json` the hideouts' levels, `test-level.json` the practice level) |
+| `games/chalk-chomp/` | Chalk Chomp (`mazes.js` holds the mazes) |
 | `sw.js`, `manifest.json`, `icons/` | Offline support and home-screen install |
 | `fonts/` | Gochi Hand and Patrick Hand (SIL Open Font License, see the `OFL-*.txt` files) |
 
@@ -143,6 +145,7 @@ Everything is saved in the browser's `localStorage` under keys starting with `ji
 - `toy-tower:progress`: for each player, the levels unlocked, each level's stars, best time and best score on each difficulty, and the toys on their Toy Shelf
 - `toy-tower:prefs`: each player's last difficulty
 - `toy-tower:tune`: movement numbers changed in the tune panel (only used with `?tune`)
+- `chalk-chomp:prefs`: arrow pad on or off for each level
 
 The first time the arcade opens on a device that had the old stand-alone Hangman, it moves that app's `hm.*` data over:
 
@@ -480,6 +483,30 @@ Bandit the raccoon (a prankster, never mean) swiped the kids' toys and hauled th
   - Falls never hurt: landing shows a squash and a chalk-dust puff. Falling off the bottom goes back to the start for now.
 - **The practice level** (`games/toy-tower/test-level.json`): girders, ladders, a vine, a rope, a two-wall chimney for wall jumps, a ledge to pull up onto, a high drop of more than 20 rows, and two stars.
 - **Tuning:** every movement number is in `games/toy-tower/config.js`, with a comment on what it does. Open the arcade with `?tune` at the end of its address (for example `https://<your-username>.github.io/jimmys-arcade/?tune`) to get a **Tune** button with a slider for each number. Changes apply instantly and are kept on that device. **Copy** puts all the numbers on the clipboard, and **Reset** goes back to the file's numbers.
+## Chalk Chomp
+
+A maze chase: steer Chomper to gobble every dot while the Dust Bunnies are after it. Built on the shared action kit.
+
+- **Controls:** swipe anywhere to turn; a swipe just before a corner is remembered and used there, and one just after it still counts. An arrow pad can be switched on per level (on for Easy). Arrow keys or WASD also work, and space pauses.
+- **Mazes:** The Playroom, then The Backyard (more turns, and a tunnel that wraps around the sides). Clearing both is a win. Players can stop there and save the score, or keep looping the mazes, with bunnies 6% faster each time around, until their lives run out.
+- **Dots:** small 10, big 50. A big dot turns the bunnies pale, and gobbling them scores 200, 400, 800, then 1,600. The ring around Chomper shows the time left, and the bunnies blink near the end.
+- **Dust Bunnies:** Fluff follows you, Dozy wanders, Dash heads for where you're going, and Blush chases from afar but gets shy up close. They leave the den one at a time, and now and then take a short break from chasing.
+- **Snacks** appear near the middle for 9 seconds: cookie 100, ice cream 300, pizza slice 500.
+- **Fun items**, once or twice per maze:
+  - Bubble gum: drops a sticky blob. The first bunny to touch it is stuck for 4 seconds, and can't catch you while it's stuck.
+  - Magnet: pulls in small dots from two spaces away for 6 seconds.
+
+| Level | Dust Bunnies | Lives | Big dot lasts |
+|---|---|---|---|
+| Easy | 2, slow | 5 | 10 s |
+| Medium | 3 | 3 | 7 s |
+| Hard | 4 | 3 | 5 s |
+| Impossible | 4, fast | 1 | 3 s |
+
+- **Losing a life** keeps the dots already eaten.
+- **Daily twists:** lights out except around Chomper, big dots make Chomper giant, the dots slowly grow back, or you play as a Dust Bunny chased by Chompers. The twist plays at Medium.
+- **Tuning and mazes:** speeds and times for each level are at the top of `games/chalk-chomp/game.js`. The mazes are text in `games/chalk-chomp/mazes.js`, one character per square, with the key at the top of the file. A maze added to the list joins the loop.
+
 ## Hangman multiplayer scoring
 
 - A guesser gets **+1** for each correct letter they guess, however many times it appears.
